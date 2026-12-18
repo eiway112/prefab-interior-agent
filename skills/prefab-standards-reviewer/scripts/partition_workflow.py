@@ -303,7 +303,10 @@ def build_workflow(source_path: Path, answer_path: Path, root: Path) -> dict:
     c1, c2, c3 = by_id["C1"], by_id["C2"], by_id["C3"]
     ordinary_base = c1["conclusion"].split("；若走廊侧", 1)[0]
     ordinary = ordinary_base + "。"
-    noise = "若走廊侧贴邻设备机房等产生噪声源，改按 Rw+Ctr 复核。Rw、Rw+C、Rw+Ctr 为不同评价量，不可直接比较。"
+    noise = ("若走廊侧贴邻设备机房等产生噪声源，按表 8.2.1 行 1 的 Rw+Ctr（计权隔声量＋交通噪声频谱修正量）评价，"
+             "限值 ＞50 dB（高要求标准）／＞45 dB（低限标准）；现场量按表 8.2.2 行 1 的 DnT,w+Ctr 评价，"
+             "限值 ≥50 dB（高要求标准）／≥45 dB（低限标准）。"
+             "Rw、Rw+C、Rw+Ctr 为不同评价量，不可直接比较。")
     if ordinary_base not in c1["conclusion"] or noise not in c1["conclusion"]:
         raise ValueError("源 C1 条件分支已变化，拒绝按旧规则重建")
     case = copy.deepcopy(source)
@@ -317,17 +320,19 @@ def build_workflow(source_path: Path, answer_path: Path, root: Path) -> dict:
     ]
     c1_source = {"doc": "GB 50118-2010；GB/T 50121-2005",
                  "clause": "第 8.2.1 条表 8.2.1 行 2；第 8.2.2 条表 8.2.2 行 2；GB/T 50121-2005 附录 A 表 A.0.1"}
+    c1_source_alt = {"doc": "GB 50118-2010；GB/T 50121-2005",
+                     "clause": "第 8.2.1 条表 8.2.1 行 1；第 8.2.2 条表 8.2.2 行 1；GB/T 50121-2005 附录 A 表 A.0.1"}
     for needle in ("第 8.2.1 条表 8.2.1 行2", "第 8.2.2 条表 8.2.2 行2", "GB/T 50121-2005 附录 A 表 A.0.1"):
         if needle not in c1["conclusion"]:
             raise ValueError(f"源 C1 依据锚已变化：{needle}")
     c1_ordinary = copy.deepcopy(c1)
-    c1_ordinary.update({"item": "评价量推荐（普通走廊）", "conclusion": ordinary,
+    c1_ordinary.update({"item": "评价量与限值（普通走廊）", "conclusion": ordinary,
                         "source": c1_source,
                         "when": {"corridor_class": ["ordinary"]},
                         "conditions": "走廊按普通房间（非产生噪声的房间）归类。"})
     c1_noise = copy.deepcopy(c1)
-    c1_noise.update({"id": "C1-alt", "item": "评价量推荐（噪声源邻接）", "conclusion": noise,
-                     "source": c1_source,
+    c1_noise.update({"id": "C1-alt", "item": "评价量与限值（噪声源邻接）", "conclusion": noise,
+                     "source": c1_source_alt,
                      "when": {"corridor_class": ["noise_source"]},
                      "conditions": "走廊侧贴邻设备机房等产生噪声源。"})
     c2_missing = copy.deepcopy(c2)
@@ -345,29 +350,26 @@ def build_workflow(source_path: Path, answer_path: Path, root: Path) -> dict:
     c3_keep["item"] = "标准版本时效"
     case["conclusions"] = [c1_ordinary, c1_noise, c2_missing, c2_report, c3_keep]
     case["scope"] = {
-        "can_judge": ["办公走廊—房间隔墙的评价量口径", "图面声明值是否可直接作为验收依据", "图面引用标准版本的时效核对"],
+        "can_judge": ["办公走廊—房间隔墙的隔声评价量与限值", "图面声明值是否可直接作为验收依据", "图面引用标准版本的时效核对"],
         "cannot_judge": ["不替代设计单位的专业审查与工程责任判断", "不输出未经匹配数据验证的定量隔声预测", "具体产品性能以匹配构造的检测报告为准"],
     }
     case["gaps"] = [
         {"id": "G1", "what": "匹配该全钢直拼隔断构造的 CMA/CNAS 检测报告（须载计权隔声量及粉红噪声修正量 C 值）。",
          "why": "答复要求补充此项输入", "owner": "供应商 / 采购", "external": True,
          "affects": ["C1", "C1-alt", "C2", "C2-report", "C3"], "kind": "ask"},
-        {"id": "G2", "what": "按现行版本复核 GB/T 11981 与 GB/T 50121 的适用条款。",
-         "why": "原 C3 的标准时效结论仍含待核项", "owner": "技能维护", "external": False,
-         "affects": ["C3"], "kind": "ask"},
         {"id": "G3", "what": "项目负责人对本工作面的专业内容进行复核。",
          "why": "签署栏可留空，但专业内容须由用户复核", "owner": "项目负责人", "external": False,
          "affects": ["C1", "C1-alt", "C2", "C2-report", "C3"], "kind": "ask"},
     ]
     case["overturn"] = [
-        "走廊侧贴邻设备机房等产生噪声源时，评价量推荐由 Rw+C 改为 Rw+Ctr 复核。",
+        "走廊侧贴邻设备机房等产生噪声源时，评价量与限值由 Rw+C 改为按 Rw+Ctr 复核。",
+        "GB/T 11981 或 GB/T 50121 出现替代、废止公告时，标准版本时效结论须重核。",
         "匹配构造检测报告从未提供变为已提供时，声明值效力结论进入新条件分支并需重核。",
         "来源文件、规则版本或技术内容变化时，既有复核状态失效并显式标为需重核。",
         "任何前提条件变化，本结论需重判。",
     ]
     case["next_steps"] = [
         {"action": "补齐匹配构造检测报告并核构造匹配性", "owner": "供应商 / 采购", "trigger": "报告到位后"},
-        {"action": "复核现行标准版本与适用条款", "owner": "技能维护", "trigger": "引用前"},
         {"action": "复核本工作面并记录采用或修改事实", "owner": "项目负责人", "trigger": "业务使用时"},
     ]
     records = [_record_source(root, source_path, "源案卷"), _record_source(root, answer_path, "原始答复")]
